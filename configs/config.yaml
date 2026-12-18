@@ -175,3 +175,9 @@ distill:                        # docs/distillation.md; scripts/09_train_student
       file: sent_valid.csv
       trained_on_by: []
   bootstrap: {n_boot: 2000, block_days: 5, seed: 0}
+  serving_cost:                 # Cloud Run list price, request-based billing, Tier 1 (us-central1), read 2026-12-18
+    vcpu: 1                     # as deployed (.github/workflows/deploy.yml: --cpu 1, T2A_NUM_THREADS=1)
+    vcpu_usd_per_s: 0.000024
+    gib_usd_per_s: 0.0000025
+    usd_per_million_requests: 0.40   # not confirmed: the pricing table's columns were misaligned when read
+    source: "https://cloud.google.com/run/pricing; free tier ignored (180K vCPU-s, 360K GiB-s, 2M requests/month)"

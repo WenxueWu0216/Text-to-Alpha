@@ -62,3 +62,40 @@ def test_lora_student_reports_adapter_and_is_merged(smoke_run):
 def test_confidence_weighting_ran(smoke_run):
     _, res = smoke_run
     assert res["finbert_ft_confw"]["weighting"] == "confidence"
+
+
+def test_tiny_student_exports_to_onnx_and_serves_with_parity(smoke_run, tmp_path):
+    """The service's ONNX path (template + pad token from labels.json) matches PyTorch."""
+    pytest.importorskip("onnxruntime")
+    pytest.importorskip("onnx")
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(root / "service"), str(root / "service" / "scripts")]
+    from export_student_onnx import export_student, parity
+
+    out, _ = smoke_run
+    for run in ("qwen25_05b_lora", "deberta_v3_small"):
+        onnx_dir = tmp_path / run
+        export_student(out / "models" / run, onnx_dir)
+        meta = json.loads((onnx_dir / "labels.json").read_text())
+        assert meta["input_template"].startswith("Headline: {headline}")
+        heads = ["the Company beats earnings estimates", "the Company cuts outlook", "Stocks to watch"]
+        par = parity(out / "models" / run, onnx_dir, heads)
+        assert par["model.fp32.onnx"]["max_abs_prob_diff"] < 1e-4
+        assert par["model.fp16w.onnx"]["argmax_agreement"] == 1.0
+
+
+def test_serving_cost_arithmetic():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "s11", Path(__file__).resolve().parents[1] / "scripts" / "11_distill_serving.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    prices = {"vcpu_usd_per_s": 0.000024, "gib_usd_per_s": 0.0000025, "usd_per_million_requests": 0.4}
+    # 100 ms/headline -> 100 s per 1K on 1 vCPU + 2 GiB, plus 1000/32 requests
+    assert m.cost_per_1k(100, 2, 1, prices) == pytest.approx(100 * (0.000024 + 2 * 0.0000025) + 31.25 * 0.4e-6)
+    assert m.memory_step(770) == 1 and m.memory_step(3053) == 4
