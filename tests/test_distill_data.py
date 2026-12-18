@@ -44,3 +44,18 @@ def test_dev_is_last_tenth_after_embargo():
     s = assign_distill_split(pd.Series(days), days, dev_frac=0.1, embargo=5)
     assert (s.iloc[-10:] == "dev").all() and (s.iloc[-15:-10] == "embargo").all()
     assert (s.iloc[:85] == "fit").all()
+
+
+def test_teacher_val_uses_only_ok_val_rows_and_bundle_drops_identity():
+    from t2a.distill.dataset import build_teacher_val, bundle_frame
+
+    ev = pd.DataFrame({"news_id": ["a", "b", "c"], "trade_date": pd.to_datetime(["2022-03-01"] * 3),
+                       "ticker": ["AAPL", "JPM", "C"], "title": ["Apple up", "JPMorgan down", "Citi flat"],
+                       "body": ["", "", ""], "split": "val", "excess_ret": [0.01, -0.02, 0.0]})
+    llm = pd.DataFrame({"news_id": ["a", "b", "c"], "status": ["ok", "ok", "invalid"],
+                        "direction": ["positive", "negative", None], "confidence": [0.7, 0.8, None]})
+    val = build_teacher_val(llm, ev, CFG)
+    assert val["news_id"].tolist() == ["a", "b"]
+    assert not {"ticker", "excess_ret", "label"} & set(bundle_frame(val, CFG).columns)
+    with pytest.raises(ValueError):
+        build_teacher_val(llm, ev.assign(split="test"), CFG)

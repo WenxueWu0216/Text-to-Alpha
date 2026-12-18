@@ -62,3 +62,32 @@ def assign_distill_split(dates: pd.Series, train_days, dev_frac: float = 0.1, em
     out[d <= fit_end] = "fit"
     out[d >= dev_start] = "dev"
     return out
+
+
+TEACHER_COLUMNS = ["news_id", "trade_date", "title_masked", "body_masked", "direction", "confidence"]
+
+
+def build_teacher_val(llm_events: pd.DataFrame, val_events: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Val teacher labels = the existing Claude zero-shot outputs (status ok), no new API calls.
+
+    These are the same articles scripts/07_same_subset_table.py evaluates, so the students'
+    downstream numbers sit on exactly the same rows as Claude, FinBERT and the lexicon.
+    """
+    if set(val_events["split"]) != {"val"}:
+        raise ValueError("val teacher labels must come from the val split only")
+    ok = llm_events.loc[llm_events["status"] == "ok", ["news_id", "direction", "confidence"]]
+    df = val_events.merge(ok, on="news_id", how="inner")
+    df = masked_columns(df, cfg).assign(distill_split="val")
+    check_no_test_dates(df, cfg)
+    return df[[*TEACHER_COLUMNS, "distill_split"]].reset_index(drop=True)
+
+
+def bundle_frame(teacher: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """What leaves the local machine (e.g. to Colab): masked text + teacher labels only.
+
+    No ticker, no returns, no realised labels: a GPU notebook needs nothing else, and
+    nothing in it identifies the company or the outcome.
+    """
+    check_no_test_dates(teacher, cfg)
+    ok = teacher[teacher.get("status", pd.Series("ok", index=teacher.index)) == "ok"]
+    return ok[[*TEACHER_COLUMNS, "distill_split"]].reset_index(drop=True)
