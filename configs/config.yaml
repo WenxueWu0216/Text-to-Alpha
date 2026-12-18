@@ -65,6 +65,7 @@ paths:
   vix: data/processed/vix.parquet
   lexicon_dir: data/lexicon
   data_quality: data/processed/data_quality_raw.json  # written by step 1 from the raw CSV
+  distill_dir: data/distill                         # teacher labels + student predictions
 
 labels:
   horizon_days: 1        # return from open(D) to open(D+h)
@@ -95,7 +96,7 @@ llm:
   est_output_tokens: 120        # used for the pre-run estimate until real usage is measured
   budget:
     total_usd: 15.0             # hard cap across ALL API runs (ledger in data/cache/)
-    reserve_teacher_usd: 4.0    # held back for B1 teacher labels; benchmark runs may not use it
+    reserve_teacher_usd: 4.0    # held back for the distillation teacher labels; benchmark runs may not use it
   variants:
     zero_shot:
       split: val
@@ -104,7 +105,7 @@ llm:
       n_examples: 0
       latency_sample: 200       # sync calls for real latency; the rest go through the Batches API
       max_usd: 9.0
-      respect_teacher_reserve: true   # may NOT spend into the B1 reserve
+      respect_teacher_reserve: true   # may NOT spend into the teacher reserve
     few_shot:
       split: val
       max_news_per_stock_day: 1
@@ -113,3 +114,15 @@ llm:
       latency_sample: 100
       max_usd: 5.0
       respect_teacher_reserve: true
+    teacher:                    # labels for distillation (docs/distillation.md); same prompt/schema as zero_shot
+      split: train
+      max_news_per_stock_day: 1
+      n_days: null
+      n_articles: 4000          # stratified by month x ticker (sampling.stratified_sample); ~$3.3 at batch price
+      n_examples: 0
+      latency_sample: 20        # small sync check before the batch (latency is already measured on val)
+      max_usd: 4.0
+      spend_from: teacher_reserve     # spends ONLY reserve_teacher_usd, minus earlier llm_teacher: ledger entries
+
+distill:
+  dev_frac: 0.1                 # last 10% of train trading days -> early-stopping dev set (after an embargo)

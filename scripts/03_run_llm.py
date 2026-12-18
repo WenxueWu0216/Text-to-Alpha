@@ -2,6 +2,11 @@
 
   python scripts/03_run_llm.py --variant zero_shot --estimate-only   # prints cost, no API calls
   python scripts/03_run_llm.py --variant zero_shot                   # runs if within budget
+  python scripts/03_run_llm.py --variant teacher --estimate-only     # distillation labels on train
+
+The teacher variant uses the same model, prompt version and JSON schema as zero_shot, on a
+month x ticker stratified train sample, spends only llm.budget.reserve_teacher_usd, and writes
+data/distill/teacher_train.parquet (labels + the exact masked student inputs) instead of a signal.
 
 Flow: select articles -> cache lookup -> estimate (exact input tokens via count_tokens) ->
 budget gate -> small sync sample (real latency) -> re-estimate with measured usage ->
@@ -17,13 +22,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import numpy as np
 import pandas as pd
 
-from t2a.config import load_config
+from t2a.config import REPO_ROOT, load_config
 from t2a.data.io import load_events
 from t2a.data.news import mask_entities
+from t2a.distill.dataset import assign_distill_split, check_no_test_dates, masked_columns, student_text
 from t2a.eval.llm_analysis import by_event_type, latency_summary, status_summary
 from t2a.eval.report import evaluate_splits, regime_labels, report
+from t2a.provenance import write_result
 from t2a.signals.aggregate import to_stock_day
-from t2a.signals.budget import BudgetExceeded, Ledger, check_budget
+from t2a.signals.budget import BudgetExceeded, Ledger, check_budget, run_limits
 from t2a.signals.llm import (
     MAX_TOKENS,
     PROMPT_VERSION,
@@ -34,9 +41,10 @@ from t2a.signals.llm import (
     cache_key,
     records_to_frame,
 )
-from t2a.signals.sampling import cap_per_stock_day, sample_days, select_fewshot_examples
+from t2a.signals.sampling import cap_per_stock_day, sample_days, select_fewshot_examples, stratified_sample
 
 N_COUNT_SAMPLE = 25
+TEACHER_LEDGER_PREFIX = "llm_teacher:"
 
 
 def masked(df: pd.DataFrame, col: str, cfg: dict) -> list[str]:
@@ -48,7 +56,9 @@ def masked(df: pd.DataFrame, col: str, cfg: dict) -> list[str]:
 def select(cfg: dict, V: dict, seed: int) -> pd.DataFrame:
     events = load_events(cfg, splits=(V["split"],))
     sub = cap_per_stock_day(events, V["max_news_per_stock_day"], seed)
-    return sample_days(sub, V.get("n_days"), seed).sort_values(["trade_date", "ticker"])
+    sub = sample_days(sub, V.get("n_days"), seed)
+    sub = stratified_sample(sub, V.get("n_articles"), seed)  # no-op when n_articles is unset
+    return sub.sort_values(["trade_date", "ticker"])
 
 
 def fewshot_examples(cfg: dict, V: dict, seed: int) -> list[dict]:
@@ -72,17 +82,55 @@ def spend_of(records: list[dict], prices: Prices) -> float:
                            batch=r.get("transport") == "batch") for r in records)
 
 
-def gate(label: str, est: float, ledger: Ledger, L: dict, V: dict) -> None:
+def gate(label: str, est: float, ledger: Ledger, L: dict, V: dict, spent_this_run: float = 0.0) -> None:
     B = L["budget"]
-    reserve = B["reserve_teacher_usd"] if V.get("respect_teacher_reserve", True) else 0.0
+    teacher = V.get("spend_from") == "teacher_reserve"
+    run_cap, reserve = run_limits(V["max_usd"], B["reserve_teacher_usd"], spends_teacher_reserve=teacher,
+                                  respect_teacher_reserve=V.get("respect_teacher_reserve", True),
+                                  teacher_spent=ledger.spent(prefix=TEACHER_LEDGER_PREFIX),
+                                  spent_this_run=spent_this_run)
+    source = (f"teacher reserve ${B['reserve_teacher_usd']:.2f}, "
+              f"${ledger.spent(prefix=TEACHER_LEDGER_PREFIX):.2f} of it spent" if teacher
+              else f"reserve ${reserve:.2f} kept out")
     print(f"[{label}] estimate ${est:.2f} | spent so far ${ledger.spent():.2f} | "
-          f"run cap ${V['max_usd']:.2f} | total cap ${B['total_usd']:.2f} (reserve ${reserve:.2f})")
-    check_budget(est, ledger.spent(), V["max_usd"], B["total_usd"], reserve)
+          f"run cap ${run_cap:.2f} | total cap ${B['total_usd']:.2f} ({source})")
+    check_budget(est, ledger.spent(), run_cap, B["total_usd"], reserve)
+
+
+def write_teacher(sub: pd.DataFrame, messages: list[str], cfg: dict, name: str, extra: dict) -> None:
+    """Teacher labels + the exact masked student inputs -> data/distill/teacher_train.parquet."""
+    if set(sub["split"]) != {"train"}:
+        raise ValueError("teacher labels must come from the train split only")
+    sub = masked_columns(sub, cfg)
+    # The student must see exactly what the teacher saw: same masking, truncation and format.
+    assert [student_text(t, b) for t, b in zip(sub["title_masked"], sub["body_masked"])] == messages
+    train_days = load_events(cfg, splits=("train",), columns=["trade_date"])["trade_date"]
+    sub["distill_split"] = assign_distill_split(sub["trade_date"], train_days, cfg["distill"]["dev_frac"],
+                                                cfg["split"]["embargo_days"])
+    cols = ["news_id", "trade_date", "ticker", "title_masked", "body_masked", "status", "direction",
+            "confidence", "event_type", "rationale", "label", "excess_ret", "split", "distill_split"]
+    out = sub[cols].reset_index(drop=True)
+    check_no_test_dates(out, cfg)
+    path = cfg["paths"]["distill_dir"] / "teacher_train.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(path, index=False)
+    ok = out[out["status"] == "ok"]
+    extra.update({
+        "output": str(path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path),
+        "sampling": "1 random article per stock-day, then n_articles stratified by month x ticker",
+        "n_months": int(pd.to_datetime(out["trade_date"]).dt.strftime("%Y-%m").nunique()),
+        "n_tickers": int(out["ticker"].nunique()),
+        "distill_split_counts": ok["distill_split"].value_counts().to_dict(),
+        "direction_counts": {s: g["direction"].value_counts().to_dict() for s, g in ok.groupby("distill_split")},
+        "confidence_mean": float(ok["confidence"].mean()),
+    })
+    write_result(name, extra, cfg)
+    print(f"saved {path} ({len(ok):,} ok labels: {extra['distill_split_counts']})")
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", choices=["zero_shot", "few_shot"], default="zero_shot")
+    ap.add_argument("--variant", choices=["zero_shot", "few_shot", "teacher"], default="zero_shot")
     ap.add_argument("--estimate-only", action="store_true")
     ap.add_argument("--limit", type=int, default=None,
                     help="smoke test: score only N uncached articles synchronously, then stop")
@@ -165,7 +213,7 @@ def main():
             print(f"re-estimate with measured usage ({m_in:.0f} in / {m_out:.0f} out per call): "
                   f"batch of {len(rest):,} = ${est2:.2f}")
             try:
-                gate("batch", est2, ledger, L, {**V, "max_usd": V["max_usd"] - spend_of(sync_recs, prices)})
+                gate("batch", est2, ledger, L, V, spent_this_run=spend_of(sync_recs, prices))
             except BudgetExceeded as e:
                 sys.exit(f"STOP before the batch: {e}. The sync sample is cached; rerun after review.")
             scorer.submit_batch(system, [(k, msg_of[k]) for k in rest])
@@ -179,6 +227,17 @@ def main():
     res = records_to_frame([cache_now.get(k) for k in keys])
     res.index = sub.index
     sub = sub.join(res)
+    if args.variant == "teacher":
+        n_all = len(sub)
+        tok_in, tok_out = sub["input_tokens"].sum(), sub["output_tokens"].sum()
+        write_teacher(sub, messages, cfg, name, {
+            "variant": args.variant, "model": L["model"], "prompt_version": PROMPT_VERSION,
+            "n_articles": n_all, "validity": status_summary(sub),
+            "tokens": {"input": float(tok_in), "output": float(tok_out)},
+            "cost_usd_per_1k_articles": {"batch_price": prices.cost(tok_in, tok_out, batch=True) / n_all * 1000},
+            "spend_usd_teacher_ledger": ledger.spent(prefix=TEACHER_LEDGER_PREFIX),
+            "spend_usd_total_ledger": ledger.spent()})
+        return
     out_dir = P["signals_dir"]
     keep = ["news_id", "trade_date", "ticker", "status", "direction", "confidence", "event_type",
             "rationale", "llm_signal", "llm_direction", "input_tokens", "output_tokens",
