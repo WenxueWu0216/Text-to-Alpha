@@ -41,7 +41,8 @@ def predict_sets(model, tok, class_ids, spec_max_length: int, val: pd.DataFrame 
         res["val_teacher_agreement"] = agreement(val["direction"].tolist(), probs=p)
     for name, df in externals.items():
         p = predict_proba(model, tok, ext_texts[name], class_ids, spec_max_length, batch_size, device)
-        prediction_frame(df["id"], p).to_csv(preds / f"{run}__{name}.csv", index=False, float_format="%.6g")
+        prediction_frame(df["id"], p).assign(label=df["label"].to_numpy()).to_csv(
+            preds / f"{run}__{name}.csv", index=False, float_format="%.6g")  # human label kept for the report
         res[f"{name}_agreement"] = agreement(df["label"].tolist(), probs=p)
     res["predict_wall_clock_s"] = time.perf_counter() - t0
     return res
