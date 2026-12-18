@@ -97,6 +97,7 @@ def load_student(spec: StudentSpec, smoke_texts: list[str] | None = None, seed: 
     its trained head and its own label order: that is what "continue fine-tuning" means.
     Any other backbone gets a fresh 3-way head in CLASSES order.
     """
+    import torch
     from transformers import AutoConfig, AutoModelForSequenceClassification, AutoTokenizer
 
     fresh = {"id2label": dict(enumerate(CLASSES)), "label2id": {c: i for i, c in enumerate(CLASSES)}}
@@ -112,8 +113,11 @@ def load_student(spec: StudentSpec, smoke_texts: list[str] | None = None, seed: 
         cfg = AutoConfig.from_pretrained(spec.model, revision=spec.revision)
         own = {str(v).lower() for v in (cfg.id2label or {}).values()}
         kw = {} if own == set(CLASSES) else {"num_labels": len(CLASSES), **fresh}
+        # fp32 master weights: transformers 5 otherwise keeps the checkpoint's dtype (deberta-v3-small
+        # is stored in fp16, Qwen2.5 in bf16) and AdamW on fp16 weights turns the loss into NaN in
+        # one step. fp16 is used only for the forward/backward math, via autocast on CUDA.
         model = AutoModelForSequenceClassification.from_pretrained(
-            spec.model, revision=spec.revision, pad_token_id=tok.pad_token_id, **kw)
+            spec.model, revision=spec.revision, pad_token_id=tok.pad_token_id, dtype=torch.float32, **kw)
     model.config.pad_token_id = tok.pad_token_id  # Qwen2 pools the last non-pad token
     class_ids = class_ids_for(model.config.id2label)
     if spec.method == "lora":

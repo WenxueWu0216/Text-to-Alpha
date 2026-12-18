@@ -88,7 +88,8 @@ def run_finbert_baseline(cfg: dict, val_headlines: pd.DataFrame, externals: dict
     rev = cfg["distill"]["students"]["finbert_ft"]["revision"]
     device = device or pick_device()
     tok = AutoTokenizer.from_pretrained(fb["model"], revision=rev)
-    model = AutoModelForSequenceClassification.from_pretrained(fb["model"], revision=rev).to(device).eval()
+    model = AutoModelForSequenceClassification.from_pretrained(fb["model"], revision=rev,
+                                                               dtype=torch.float32).to(device).eval()
     label2id = {v.lower(): int(k) for k, v in model.config.id2label.items()}
     class_ids = [label2id[c] for c in CLASSES]
     with torch.inference_mode():
