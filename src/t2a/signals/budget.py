@@ -21,8 +21,9 @@ class Ledger:
             return []
         return [json.loads(line) for line in self.path.read_text().splitlines() if line.strip()]
 
-    def spent(self) -> float:
-        return sum(e["usd"] for e in self.entries())
+    def spent(self, prefix: str | None = None) -> float:
+        """Total spend, or only entries whose label starts with `prefix` (e.g. "llm_teacher:")."""
+        return sum(e["usd"] for e in self.entries() if prefix is None or e["label"].startswith(prefix))
 
     def record(self, label: str, usd: float, **info) -> None:
         if usd <= 0:
@@ -42,3 +43,18 @@ def check_budget(estimate: float, spent: float, run_cap: float, total_cap: float
         raise BudgetExceeded(
             f"spent ${spent:.2f} + estimated ${estimate:.2f} exceeds the total cap "
             f"${total_cap:.2f}" + (f" minus the ${reserve:.2f} reserve" if reserve else ""))
+
+
+def run_limits(max_usd: float, reserve_teacher: float, *, spends_teacher_reserve: bool,
+               respect_teacher_reserve: bool = True, teacher_spent: float = 0.0,
+               spent_this_run: float = 0.0) -> tuple[float, float]:
+    """(run cap, reserve to keep out of the total cap) for one gate check.
+
+    Benchmark variants may not spend into the teacher reserve: total cap minus reserve.
+    The teacher variant spends ONLY the reserve: its cap is the reserve minus what earlier
+    teacher runs already spent (read from the ledger, which already includes this run's
+    recorded calls, so `spent_this_run` is not subtracted again).
+    """
+    if spends_teacher_reserve:
+        return max(0.0, min(max_usd, reserve_teacher) - teacher_spent), 0.0
+    return max_usd - spent_this_run, reserve_teacher if respect_teacher_reserve else 0.0

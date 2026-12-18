@@ -123,3 +123,26 @@ def test_status_summary_survives_all_missing():
     from t2a.eval.llm_analysis import status_summary
     s = status_summary(records_to_frame([None, None]))
     assert s["n_api_error"] == 2 and s["valid_share"] == 0
+
+
+def test_teacher_spends_only_the_reserve(tmp_path):
+    from t2a.signals.budget import run_limits
+
+    led = Ledger(tmp_path / "ledger.jsonl")
+    led.record("llm_zero_shot:batch", 5.26)
+    led.record("llm_teacher:sync", 0.5)
+    assert led.spent() == pytest.approx(5.76)
+    assert led.spent(prefix="llm_teacher:") == pytest.approx(0.5)
+
+    cap, reserve = run_limits(4.0, 4.0, spends_teacher_reserve=True,
+                              teacher_spent=led.spent(prefix="llm_teacher:"))
+    assert (cap, reserve) == (pytest.approx(3.5), 0.0)
+    check_budget(3.4, led.spent(), cap, 15.0, reserve)          # fits in what is left of the reserve
+    with pytest.raises(BudgetExceeded):
+        check_budget(3.6, led.spent(), cap, 15.0, reserve)      # more than the reserve allows
+
+    # benchmark variants keep the reserve out of the total cap
+    cap_b, reserve_b = run_limits(9.0, 4.0, spends_teacher_reserve=False, spent_this_run=1.0)
+    assert (cap_b, reserve_b) == (8.0, 4.0)
+    with pytest.raises(BudgetExceeded):
+        check_budget(6.0, 5.76, cap_b, 15.0, reserve_b)
