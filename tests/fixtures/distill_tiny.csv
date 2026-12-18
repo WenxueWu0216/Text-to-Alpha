@@ -1,0 +1,37 @@
+news_id,trade_date,title_masked,body_masked,direction,confidence,distill_split
+fx000,2021-01-04,the Company beats earnings estimates,,positive,0.8,fit
+fx001,2021-01-05,the Company misses revenue estimates,"the Company misses revenue estimates, the Company said in a statement on Monday.",negative,0.8,fit
+fx002,2021-01-06,the Company to present at investor conference,"the Company to present at investor conference, the Company said in a statement on Monday.",neutral,0.7,fit
+fx003,2021-01-07,the Company raises full-year guidance,"the Company raises full-year guidance, the Company said in a statement on Monday.",positive,0.8,fit
+fx004,2021-01-08,the Company cuts outlook amid weak demand,,negative,0.8,fit
+fx005,2021-01-11,the Company schedules earnings call date,"the Company schedules earnings call date, the Company said in a statement on Monday.",neutral,0.7,fit
+fx006,2021-01-12,the Company wins large defense contract,"the Company wins large defense contract, the Company said in a statement on Monday.",positive,0.8,fit
+fx007,2021-01-13,the Company faces antitrust lawsuit,"the Company faces antitrust lawsuit, the Company said in a statement on Monday.",negative,0.8,fit
+fx008,2021-01-14,the Company names new board member,,neutral,0.7,fit
+fx009,2021-01-15,Analyst upgrades the Company to buy,"Analyst upgrades the Company to buy, the Company said in a statement on Monday.",positive,0.8,fit
+fx010,2021-01-18,Analyst downgrades the Company to sell,"Analyst downgrades the Company to sell, the Company said in a statement on Monday.",negative,0.8,fit
+fx011,2021-01-19,Stocks to watch this week including the Company,"Stocks to watch this week including the Company, the Company said in a statement on Monday.",neutral,0.7,fit
+fx012,2021-01-20,the Company announces record quarterly revenue,,positive,0.8,fit
+fx013,2021-01-21,the Company recalls vehicles over safety defect,"the Company recalls vehicles over safety defect, the Company said in a statement on Monday.",negative,0.8,fit
+fx014,2021-01-22,the Company files routine quarterly report,"the Company files routine quarterly report, the Company said in a statement on Monday.",neutral,0.7,fit
+fx015,2021-01-25,the Company boosts dividend by 10%,"the Company boosts dividend by 10%, the Company said in a statement on Monday.",positive,0.8,fit
+fx016,2021-01-26,the Company slashes jobs as sales fall,,negative,0.8,fit
+fx017,2021-01-27,the Company holds annual meeting,"the Company holds annual meeting, the Company said in a statement on Monday.",neutral,0.7,fit
+fx018,2021-01-28,the Company shares jump after strong iPhone sales,"the Company shares jump after strong iPhone sales, the Company said in a statement on Monday.",positive,0.8,fit
+fx019,2021-01-29,the Company shares slide after guidance cut,"the Company shares slide after guidance cut, the Company said in a statement on Monday.",negative,0.8,fit
+fx020,2021-02-01,the Company completes previously announced reorganization,,neutral,0.7,fit
+fx021,2021-02-02,the Company expands buyback program,"the Company expands buyback program, the Company said in a statement on Monday.",positive,0.8,fit
+fx022,2021-02-03,the Company hit with regulatory fine,"the Company hit with regulatory fine, the Company said in a statement on Monday.",negative,0.8,fit
+fx023,2021-02-04,"Market wrap: indexes mixed, the Company flat","Market wrap: indexes mixed, the Company flat, the Company said in a statement on Monday.",neutral,0.7,fit
+fx024,2021-02-05,the Company tops profit forecasts,,positive,0.8,dev
+fx025,2021-02-08,the Company reports quarterly loss,"the Company reports quarterly loss, the Company said in a statement on Monday.",negative,0.8,dev
+fx026,2021-02-09,the Company updates website design,"the Company updates website design, the Company said in a statement on Monday.",neutral,0.7,dev
+fx027,2021-02-10,the Company lands major cloud deal,"the Company lands major cloud deal, the Company said in a statement on Monday.",positive,0.8,dev
+fx028,2021-02-11,the Company loses key customer,,negative,0.8,dev
+fx029,2021-02-12,the Company opens new office,"the Company opens new office, the Company said in a statement on Monday.",neutral,0.7,dev
+fx030,2022-02-15,the Company reports surge in subscribers,"the Company reports surge in subscribers, the Company said in a statement on Monday.",positive,0.8,val
+fx031,2022-02-15,the Company delays product launch,"the Company delays product launch, the Company said in a statement on Monday.",negative,0.8,val
+fx032,2022-02-15,the Company comments on industry trends,,neutral,0.7,val
+fx033,2022-02-16,the Company margins improve sharply,"the Company margins improve sharply, the Company said in a statement on Monday.",positive,0.8,val
+fx034,2022-02-16,the Company warns of supply shortages,"the Company warns of supply shortages, the Company said in a statement on Monday.",negative,0.8,val
+fx035,2022-02-16,the Company declares regular dividend,"the Company declares regular dividend, the Company said in a statement on Monday.",neutral,0.7,val

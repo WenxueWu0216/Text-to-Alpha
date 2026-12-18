@@ -124,5 +124,54 @@ llm:
       max_usd: 4.0
       spend_from: teacher_reserve     # spends ONLY reserve_teacher_usd, minus earlier llm_teacher: ledger entries
 
-distill:
+distill:                        # docs/distillation.md; scripts/09_train_student.py, 10_distill_report.py
   dev_frac: 0.1                 # last 10% of train trading days -> early-stopping dev set (after an embargo)
+  seed: 0
+  out_dir: results/distill      # predictions + per-run metadata (committed; no article text)
+  ablation_weighting: confidence  # each student is also trained with teacher confidence as example weight
+  students:                     # write floats as 2.0e-5: YAML reads 2e-5 as a string
+    finbert_ft:                 # baseline A: continue fine-tuning FinBERT (keeps its trained 3-way head)
+      model: ProsusAI/finbert
+      revision: 0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031
+      method: full
+      lr: 2.0e-5
+      epochs: 4
+      batch_size: 32
+      max_length: 256
+    deberta_v3_small:           # baseline B: full fine-tune, fresh head
+      model: microsoft/deberta-v3-small
+      revision: a36c739020e01763fe789b4b85e2df55d6180012
+      method: full
+      lr: 3.0e-5
+      epochs: 5
+      batch_size: 32
+      max_length: 256
+    qwen25_05b_lora:            # main student: LoRA adapters + a fresh 3-way head ("score")
+      model: Qwen/Qwen2.5-0.5B
+      revision: 060db6499f32faf8b98477b0a26969ef7d8b9987
+      method: lora
+      lr: 2.0e-4
+      epochs: 4
+      batch_size: 16
+      grad_accum: 2
+      max_length: 256
+      lora: {r: 16, alpha: 32, dropout: 0.05,
+             target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]}
+  smoke_students:               # tiny random stand-ins (t2a.distill.tiny): CPU, offline, a few steps
+    finbert_ft: {model: "tiny:bert", method: full, lr: 1.0e-3, epochs: 1, batch_size: 4, max_length: 64}
+    deberta_v3_small: {model: "tiny:deberta", method: full, lr: 1.0e-3, epochs: 1, batch_size: 4, max_length: 64}
+    qwen25_05b_lora: {model: "tiny:qwen2", method: lora, lr: 1.0e-3, epochs: 1, batch_size: 4, max_length: 64,
+                      lora: {r: 4, alpha: 8, dropout: 0.0, target_modules: [q_proj, v_proj]}}
+  external:                     # human-labeled sets, pinned revisions (t2a.distill.external)
+    phrasebank:
+      repo: takala/financial_phrasebank
+      revision: 8d3fe0c36d5feec6b3cc5e455b0fcb4820fb9964
+      file: data/FinancialPhraseBank-v1.0.zip
+      member: FinancialPhraseBank-v1.0/Sentences_AllAgree.txt
+      trained_on_by: [finbert_base, finbert_ft]   # ProsusAI/finbert was fine-tuned on PhraseBank
+    twitter:
+      repo: zeroshot/twitter-financial-news-sentiment
+      revision: ccbe24de388e287beb92dd393a335c376b350ac3
+      file: sent_valid.csv
+      trained_on_by: []
+  bootstrap: {n_boot: 2000, block_days: 5, seed: 0}
