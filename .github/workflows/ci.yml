@@ -23,8 +23,12 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements-ci.txt
+            requirements-distill.txt
             service/requirements.txt
       - run: pip install -r requirements-ci.txt
+      # Distillation smoke tests: tiny random students trained for 2 steps on CPU, exported to ONNX.
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.16.0
+      - run: pip install -r requirements-distill.txt
       - run: ruff check .
       - run: pytest -q
 
