@@ -62,3 +62,27 @@ def select_fewshot_examples(train: pd.DataFrame, per_class: dict[int, int], seed
     return [{"news_id": r.news_id, "ticker": r.ticker, "title": r.title, "body": r.body,
              "label": int(r.label), "outcome": OUTCOME_TEXT[int(r.label)],
              "trade_date": str(pd.Timestamp(r.trade_date).date())} for r in ex.itertuples()]
+
+
+def stratified_sample(events: pd.DataFrame, n: int | None, seed: int) -> pd.DataFrame:
+    """n articles, allocated proportionally over (calendar month x ticker) cells.
+
+    Used for teacher labels on train: a plain random sample of a few thousand articles can
+    leave whole months or tickers thin, and the student would then see a skewed slice of
+    the 2018-2021 news mix. Each cell gets floor(n * share); the leftover articles go to the
+    cells with the largest remainders (ties broken by a seeded shuffle), so the total is
+    exactly n and no cell is off its proportional share by more than one article.
+    """
+    if n is None or n >= len(events):
+        return events
+    month = pd.to_datetime(events["trade_date"]).dt.strftime("%Y-%m")
+    cell = month + "|" + events["ticker"].astype(str)
+    sizes = cell.value_counts().sort_index()
+    quota = sizes * n / len(events)
+    alloc = np.floor(quota).astype(int)
+    frac = (quota - alloc).to_numpy()
+    tie_break = np.random.default_rng(seed).random(len(frac))
+    order = np.lexsort((tie_break, -frac))  # largest remainder first
+    alloc.iloc[order[:n - int(alloc.sum())]] += 1
+    picks = [g.sample(alloc[c], random_state=seed) for c, g in events.groupby(cell) if alloc[c] > 0]
+    return pd.concat(picks)

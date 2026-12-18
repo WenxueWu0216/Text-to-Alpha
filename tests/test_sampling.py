@@ -34,3 +34,37 @@ def test_deterministic_for_fixed_seed():
         out1.sort_values("news_id").reset_index(drop=True),
         out2.sort_values("news_id").reset_index(drop=True),
     )
+
+
+def _train_events(seed=0):
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    days = pd.bdate_range("2018-01-01", "2021-12-31")
+    n = 3000
+    return pd.DataFrame({"trade_date": rng.choice(days, n),
+                         "ticker": rng.choice(["AAPL", "MSFT", "JPM", "XOM"], n, p=[0.4, 0.3, 0.2, 0.1]),
+                         "news_id": [f"n{i}" for i in range(n)]})
+
+
+def test_stratified_sample_exact_size_and_proportional():
+    from t2a.signals.sampling import stratified_sample
+
+    ev = _train_events()
+    out = stratified_sample(ev, 600, seed=0)
+    assert len(out) == 600 and out["news_id"].is_unique
+    cell = lambda d: pd.to_datetime(d["trade_date"]).dt.strftime("%Y-%m") + "|" + d["ticker"]
+    want = cell(ev).value_counts() * 600 / len(ev)
+    got = cell(out).value_counts().reindex(want.index, fill_value=0)
+    assert ((got - want).abs() < 1).all()  # floor or ceil of the proportional share
+
+
+def test_stratified_sample_deterministic_and_passthrough():
+    from t2a.signals.sampling import stratified_sample
+
+    ev = _train_events()
+    a = stratified_sample(ev, 500, seed=3)["news_id"].sort_values().tolist()
+    b = stratified_sample(ev, 500, seed=3)["news_id"].sort_values().tolist()
+    assert a == b
+    assert stratified_sample(ev, None, seed=0) is ev
+    assert len(stratified_sample(ev, 10_000, seed=0)) == len(ev)
