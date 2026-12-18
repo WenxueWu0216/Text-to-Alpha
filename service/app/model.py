@@ -6,6 +6,11 @@ Half the size of fp32 and numerically identical on every CPU we measured. Dynami
 and 0.15 on x86 AVX2 without VNNI.
 
 The runtime needs only onnxruntime + tokenizers + numpy: no torch, no transformers.
+
+The same class serves a distilled student (docs/distillation.md) when T2A_MODEL_DIR points at
+its export: labels.json may then name the tokenizer's pad token and an input_template, the
+"Headline: ... Article lead: (not available)" shape the student was trained on. FinBERT's
+labels.json has neither, so the default service is unchanged.
 """
 from __future__ import annotations
 
@@ -61,7 +66,9 @@ class OnnxFinBert:
         self.tok = Tokenizer.from_file(str(d / "tokenizer.json"))
         self.tok.enable_truncation(max_length=int(meta.get("max_length", 64)))
         self.tok.no_padding()
-        self.pad_id = self.tok.token_to_id("[PAD]")
+        self.pad_id = self.tok.token_to_id(meta.get("pad_token", "[PAD]"))
+        assert self.pad_id is not None, "pad token missing from tokenizer.json"
+        self.template = meta.get("input_template")  # None: the headline as is (FinBERT)
 
         so = ort.SessionOptions()
         so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL  # folds the fp16->fp32 Casts
@@ -91,6 +98,8 @@ class OnnxFinBert:
         time 601 ms, length-sorted batches of 8 377 ms. With fp32 compute, padding doesn't
         change a headline's score (batched == single to 1e-6). Output is in input order.
         """
+        if self.template:
+            texts = [self.template.replace("{headline}", t) for t in texts]
         encs = self.tok.encode_batch(texts)
         order = np.argsort([len(e.ids) for e in encs], kind="stable")
         out = np.empty((len(texts), len(self.ids)))
