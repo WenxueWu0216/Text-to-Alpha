@@ -41,6 +41,26 @@ def sample_days(events: pd.DataFrame, n_days: int | None, seed: int) -> pd.DataF
     return events[events["trade_date"].isin(keep)]
 
 
+def sample_days_per_month(events: pd.DataFrame, per_month: int, seed: int) -> pd.DataFrame:
+    """~per_month articles from every calendar month, as whole trading days.
+
+    Whole days keep full cross-sections, so a daily IC can be computed on the sample.
+    Days are taken in random order until adding the next one would overshoot the quota by
+    more than stopping undershoots it.
+    """
+    rng = np.random.default_rng(seed)
+    per_day = events.groupby("trade_date").size().sort_index()
+    keep: list[pd.Timestamp] = []
+    for _, days in per_day.groupby(per_day.index.to_period("M")):
+        total = 0
+        for i in rng.permutation(len(days)):
+            if abs(total + days.iloc[i] - per_month) >= abs(total - per_month):
+                break
+            total += days.iloc[i]
+            keep.append(days.index[i])
+    return events[events["trade_date"].isin(keep)]
+
+
 OUTCOME_TEXT = {1: "outperformed (top 30% of the universe)",
                 -1: "underperformed (bottom 30% of the universe)",
                 0: "in line (middle 40%)"}
