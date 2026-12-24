@@ -6,6 +6,9 @@
 
 The scorer is the one from 03_run_llm.py (same model, prompt version, masking, schema and
 SQLite cache). Validation articles are never selected; the locked test split is never opened.
+
+dev.parquet also holds every other eligible dev stock-day WITHOUT a teacher score (empty
+teacher_score / teacher_label): the market-trained control and the dev IC only need returns.
 """
 import argparse
 import importlib
@@ -44,7 +47,8 @@ PARTS = ("train", "dev")
 METRICS = ["n_obs", "n_days", "ic_mean", "ic_std", "ic_tstat", "ic_hit_rate", "ls_sharpe_gross", "macro_f1"]
 
 
-def select(cfg: dict) -> tuple[pd.DataFrame, dict]:
+def select(cfg: dict) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Articles the teacher scores, the remaining dev stock-days (market data only), counts."""
     D = cfg["distill"]
     events = load_events(cfg, splits=("train",))
     val = load_events(cfg, splits=("val",), columns=["news_id", "title_norm"])
@@ -60,16 +64,19 @@ def select(cfg: dict) -> tuple[pd.DataFrame, dict]:
     pool = events[events["part"].isin(PARTS) & ~in_val & ~in_dev]
 
     n_months = events["trade_date"].dt.to_period("M").nunique()
-    sub = cap_per_stock_day(pool, 1, D["seed"])
-    sub = sample_days_per_month(sub, round(D["n_articles"] / n_months), D["seed"])
+    capped = cap_per_stock_day(pool, 1, D["seed"])
+    sub = sample_days_per_month(capped, round(D["n_articles"] / n_months), D["seed"])
     sub = sub.sort_values(["trade_date", "ticker"]).reset_index(drop=True)
 
-    assert not sub.duplicated(["trade_date", "ticker"]).any()
-    assert set(sub["split"]) == {"train"}
-    assert not sub["news_id"].isin(val["news_id"]).any()
+    unscored = capped[(capped["part"] == "dev") & ~capped["news_id"].isin(sub["news_id"])]
+
+    both = pd.concat([sub, unscored])
+    assert not both.duplicated(["trade_date", "ticker"]).any()
+    assert set(both["split"]) == {"train"}
+    assert not both["news_id"].isin(val["news_id"]).any()
     info = {"dropped_headline_also_in_val": int(in_val.sum()), "dropped_headline_also_in_dev": int(in_dev.sum()),
             "embargoed_articles": int((events["part"] == "embargo").sum())}
-    return sub, info
+    return sub, unscored, info
 
 
 def count_all_tokens(scorer: ClaudeScorer, system: str, messages: list[str]) -> int:
@@ -96,7 +103,7 @@ def main():
     ledger = Ledger(P["llm_ledger"])
     scorer = ClaudeScorer(L["model"], P["llm_cache"], L["max_concurrency"])
 
-    sub, info = select(cfg)
+    sub, unscored, info = select(cfg)
     system = build_system()
     m_title, m_body = run_llm.masked(sub, "title", cfg), run_llm.masked(sub, "body", cfg)
     messages = [build_user_message(t, b) for t, b in zip(m_title, m_body)]
@@ -140,6 +147,8 @@ def main():
     validity = status_summary(sub)
     ok = sub[sub["status"] == "ok"].copy()
     ok["masked_headline"] = pd.Series(m_title, index=sub.index)
+    unscored = unscored.assign(masked_headline=run_llm.masked(unscored, "title", cfg))
+    ok = pd.concat([ok, unscored], ignore_index=True)
     # Control target: rank of excess_ret in the day's FULL universe, scaled to [-1, 1].
     panel = load_panel(cfg, splits=("train",))
     r = panel.groupby("date")["excess_ret"]
@@ -156,11 +165,14 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
     parts = {}
     for p in PARTS:
-        part, ev = data[data["part"] == p], ok[ok["part"] == p]
+        part = data[data["part"] == p].sort_values(["date", "ticker"])
         part[cols].to_parquet(out_dir / f"{p}.parquet", index=False)
+        rows = {"n_rows": len(part), "n_rows_days": int(part["date"].nunique())}
+        # everything below describes the teacher, so it covers the scored rows only
+        part, ev = part[part["teacher_score"].notna()], ok[(ok["part"] == p) & ok["llm_signal"].notna()]
         m = evaluate(to_stock_day(ev, "llm_signal"), min_names=cfg["eval"]["min_names_per_day"],
                      cost_bps_per_side=cfg["eval"]["cost_bps_per_side"], top_q=cfg["labels"]["top_quantile"])
-        parts[p] = {"n": len(part), "days": int(part["date"].nunique()),
+        parts[p] = {**rows, "n_teacher_scored": len(part), "days": int(part["date"].nunique()),
                     "first_day": str(part["date"].min().date()), "last_day": str(part["date"].max().date()),
                     "articles_per_month": {str(k): int(v) for k, v in
                                            part.groupby(part["date"].dt.to_period("M")).size().items()},

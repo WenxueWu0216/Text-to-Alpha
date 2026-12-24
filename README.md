@@ -118,7 +118,7 @@ flowchart LR
 | Serving | FinBERT model service, CI, eval gate, CD to Cloud Run | done |
 | Frontend | Next.js dashboard + live scorer | next |
 | Assistant | Research assistant with the Vercel AI SDK | next |
-| Distillation | Distill the Claude labels into a small local model | next |
+| Distillation | Distill the Claude labels into a small local model | in progress |
 | Final eval | Evaluate on the held-out test set (untouched so far) | next |
 
 ## Data
@@ -147,6 +147,12 @@ CC BY-NC 4.0 terms: attribution required, **non-commercial use only**.
   from the LLM's pretraining knowledge.
 - **Fair comparison:** the LLM scores 1 article per stock-day; FinBERT and the lexicon are
   re-scored on exactly the same articles.
+- **Distillation input:** the student sees the masked headline only, while the Claude teacher saw the
+  headline plus the article lead (up to 600 characters). Part of the teacher's score therefore depends on
+  text the student never sees. Giving the student the lead is a possible later ablation.
+- **Distillation model selection:** no selection on val. The teacher-trained student is selected by rank
+  agreement with the teacher on Oct-Dec 2021 dev articles, and the market-trained control by dev loss on its
+  own target. Dev IC is reported but not used: on 59 days its standard error is about 0.026.
 
 ### Known data limitations
 
@@ -160,9 +166,10 @@ CC BY-NC 4.0 terms: attribution required, **non-commercial use only**.
 ## Run
 
 Claude calls are cached in `data/cache/llm_cache.sqlite`, and a rerun is served from the cache at $0.
-Only `03_run_llm.py` calls the API, and only for articles that aren't in the cache yet. It checks the
-budget in `configs/config.yaml` before spending, and `--estimate-only` prints the cost without
-making any calls. The other scripts never call the API.
+Only `03_run_llm.py` and `09_teacher_labels.py` call the API, and only for articles that aren't in the
+cache yet. Both check the budget in `configs/config.yaml` before spending, and `--estimate-only` prints
+the cost without any paid calls. `09_teacher_labels.py` also needs `--allow-api` to spend. The other
+scripts never call the API.
 
 ```bash
 pip install -r requirements.txt
@@ -173,9 +180,11 @@ python scripts/fetch_lm_lexicon.py             # Loughran-McDonald word lists in
 python scripts/04_run_lexicon.py
 python scripts/03_run_llm.py --estimate-only   # cost of uncached articles, no API calls
 python scripts/07_same_subset_table.py         # all methods on the same val articles, cache only
+python scripts/09_teacher_labels.py            # train/dev parquet for the student, cache only
+# then run notebooks/distill_colab.ipynb on a free Colab T4 with data/distill/{train,dev}.parquet
 ```
 
-An Anthropic API key (`cp .env.example .env`) is only needed if `03_run_llm.py` has uncached
+An Anthropic API key (`cp .env.example .env`) is only needed if one of those two scripts has uncached
 articles to score.
 
 ## Layout
@@ -186,6 +195,7 @@ src/t2a/data/              news cleaning, prices, alignment + labels, purged spl
 src/t2a/signals/           FinBERT scorer, LLM extractor, lexicon, stock-day aggregation
 src/t2a/eval/              IC / long-short / classification metrics, per-split report
 scripts/                   one script per pipeline step, plus the eval gate
+notebooks/                 Colab notebook that trains the distilled student and its control
 tests/                     unit tests for the parts where bugs are silent
 service/                   FastAPI FinBERT service (ONNX, fp16 weights) + Dockerfile + eval fixture (service/README.md)
 infra/                     one-time GCP setup (Cloud Run, Artifact Registry, Workload Identity Federation)
