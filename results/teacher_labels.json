@@ -1,7 +1,7 @@
 {
   "method": "teacher_labels",
-  "created_utc": "2026-12-24T15:50:42+00:00",
-  "git_commit": "9fe3419229de10f25f39b2927c1a8ff54f628983",
+  "created_utc": "2026-12-24T16:53:22+00:00",
+  "git_commit": "e77ec404158b97b55e500ac8657a4a11421b2c01",
   "git_dirty": false,
   "model": "claude-haiku-4-5-20251001",
   "prompt_version": "v2",
@@ -28,7 +28,9 @@
   "spend_usd_total_ledger": 9.047153,
   "parts": {
     "train": {
-      "n": 4632,
+      "n_rows": 4632,
+      "n_rows_days": 183,
+      "n_teacher_scored": 4632,
       "days": 183,
       "first_day": "2018-01-08",
       "last_day": "2021-09-16",
@@ -111,7 +113,9 @@
       }
     },
     "dev": {
-      "n": 313,
+      "n_rows": 1255,
+      "n_rows_days": 59,
+      "n_teacher_scored": 313,
       "days": 15,
       "first_day": "2021-10-13",
       "last_day": "2021-12-29",
