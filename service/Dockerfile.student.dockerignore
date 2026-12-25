@@ -1,0 +1,7 @@
+*
+!service/student
+!service/requirements.txt
+!models/student-onnx/model.fp16w.onnx
+!models/student-onnx/tokenizer.json
+!models/student-onnx/student.json
+**/__pycache__

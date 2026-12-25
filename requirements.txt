@@ -18,3 +18,6 @@ httpx>=0.27
 onnxruntime>=1.18
 tokenizers>=0.19
 onnx>=1.16          # export only (service/scripts/export_onnx.py)
+# distilled student (scripts/10_score_students.py)
+peft>=0.22
+sentencepiece>=0.2
