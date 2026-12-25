@@ -33,3 +33,16 @@ def assign_split(dates: pd.Series, trading_days: pd.DatetimeIndex,
         default="embargo",
     )
     return pd.Series(split, index=dates.index)
+
+
+def assign_distill_split(dates: pd.Series, trading_days: pd.DatetimeIndex,
+                         student_train_end: str, dev_end: str, embargo: int) -> pd.Series:
+    """Split the TRAIN period into student-train / dev, with the same embargo rule.
+
+    dev is for early stopping, so val stays evaluation-only. Dates after dev_end are an
+    error: they would be val or test articles.
+    """
+    d = pd.to_datetime(dates)
+    if (d > pd.Timestamp(dev_end)).any():
+        raise ValueError(f"distillation data must end by {dev_end}")
+    return assign_split(d, trading_days, student_train_end, dev_end, embargo).replace({"val": "dev"})

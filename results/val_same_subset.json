@@ -1,13 +1,13 @@
 {
   "method": "val_same_subset",
-  "created_utc": "2026-11-04T21:43:04+00:00",
-  "git_commit": "2f8f13066d2df0aecd12cd0e1fe40e1c27090557",
+  "created_utc": "2026-12-25T03:17:40+00:00",
+  "git_commit": "e69180df9e6adafc2dc78d445dcbdb8c53ebdd7d",
   "git_dirty": false,
   "split": "val",
   "n_articles": 6365,
   "n_stock_days": 6365,
   "n_trade_days": 246,
-  "subset_rule": "articles Claude zero-shot scored with status ok (1 random article per stock-day, every val day); FinBERT and lexicon scores looked up for the same news_ids",
+  "subset_rule": "articles Claude zero-shot scored with status ok (1 random article per stock-day, every val day); FinBERT and lexicon scores looked up for the same news_ids; students score the masked headline",
   "summary": {
     "llm_zero_shot": {
       "n_obs": 6365,
@@ -17,6 +17,7 @@
       "ic_hit_rate": 0.516260162601626,
       "ls_sharpe_gross": 0.9849868685896291,
       "ls_sharpe_net": -0.9081579065297852,
+      "breakeven_cost_bps_per_side": 2.60245145857238,
       "macro_f1": 0.3057601047555844
     },
     "finbert": {
@@ -27,6 +28,7 @@
       "ic_hit_rate": 0.540650406504065,
       "ls_sharpe_gross": 1.7806305814549772,
       "ls_sharpe_net": -0.18596231911170358,
+      "breakeven_cost_bps_per_side": 4.527957552943713,
       "macro_f1": 0.3328919462520081
     },
     "lexicon_lm": {
@@ -37,7 +39,165 @@
       "ic_hit_rate": 0.5609756097560976,
       "ls_sharpe_gross": 2.1325472034348163,
       "ls_sharpe_net": -0.2782179278203882,
+      "breakeven_cost_bps_per_side": 4.423346954307769,
       "macro_f1": 0.3385064246335376
+    },
+    "student_teacher": {
+      "n_obs": 6365.0,
+      "n_days": 246.0,
+      "ic_mean": 0.017457589156626416,
+      "ic_tstat": 1.3621171152132143,
+      "ic_hit_rate": 0.5474254742547425,
+      "ls_sharpe_gross": 0.3531199636439979,
+      "ls_sharpe_net": -1.8312422253020177,
+      "breakeven_cost_bps_per_side": 0.8075137440364829,
+      "macro_f1": 0.3379353413949333
+    },
+    "student_market": {
+      "n_obs": 6365.0,
+      "n_days": 246.0,
+      "ic_mean": 0.0038551366388896668,
+      "ic_tstat": 0.29883937860715687,
+      "ic_hit_rate": 0.5121951219512195,
+      "ls_sharpe_gross": -0.05345347433716263,
+      "ls_sharpe_net": -2.372086791329012,
+      "breakeven_cost_bps_per_side": -0.1081231970651723,
+      "macro_f1": 0.3306309825246836
+    }
+  },
+  "students": {
+    "aggregation": "each seed evaluated separately, then mean and sample std over 3 seeds",
+    "std_over_seeds": {
+      "student_teacher": {
+        "n_obs": 0.0,
+        "n_days": 0.0,
+        "ic_mean": 0.001826301549661268,
+        "ic_tstat": 0.1428149217438905,
+        "ic_hit_rate": 0.011734761568894863,
+        "ls_sharpe_gross": 0.08677024973804814,
+        "ls_sharpe_net": 0.05386401591016189,
+        "breakeven_cost_bps_per_side": 0.18835403990715482,
+        "macro_f1": 0.0054163088032415626,
+        "spearman_teacher": 0.004904229483051194
+      },
+      "student_market": {
+        "n_obs": 0.0,
+        "n_days": 0.0,
+        "ic_mean": 0.0037502909034730783,
+        "ic_tstat": 0.29256889686295484,
+        "ic_hit_rate": 0.014081713882673843,
+        "ls_sharpe_gross": 0.3144709983146605,
+        "ls_sharpe_net": 0.36657841533233293,
+        "breakeven_cost_bps_per_side": 0.6603829873782135,
+        "macro_f1": 0.010305145012530523,
+        "spearman_teacher": 0.01960760628622249
+      }
+    },
+    "per_seed": {
+      "student_teacher": {
+        "seed0": {
+          "n_obs": 6365,
+          "n_days": 246,
+          "ic_mean": 0.019187621863804818,
+          "ic_tstat": 1.508152529188825,
+          "ic_hit_rate": 0.5609756097560976,
+          "ls_sharpe_gross": 0.4028163291691188,
+          "ls_sharpe_net": -1.8045349553501737,
+          "breakeven_cost_bps_per_side": 0.9136636832510389,
+          "macro_f1": 0.3435753313504182,
+          "spearman_teacher": 0.49496711493592227
+        },
+        "seed1": {
+          "n_obs": 6365,
+          "n_days": 246,
+          "ic_mean": 0.017636899128648555,
+          "ic_tstat": 1.3554420436225845,
+          "ic_hit_rate": 0.540650406504065,
+          "ls_sharpe_gross": 0.25292737379107383,
+          "ls_sharpe_net": -1.893241245555062,
+          "breakeven_cost_bps_per_side": 0.5900417332365314,
+          "macro_f1": 0.3327745589367488,
+          "spearman_teacher": 0.5044184980504334
+        },
+        "seed2": {
+          "n_obs": 6365,
+          "n_days": 246,
+          "ic_mean": 0.015548246477425878,
+          "ic_tstat": 1.2227567728282334,
+          "ic_hit_rate": 0.540650406504065,
+          "ls_sharpe_gross": 0.4036161879718009,
+          "ls_sharpe_net": -1.7959504750008173,
+          "breakeven_cost_bps_per_side": 0.9188358156218788,
+          "macro_f1": 0.337456133897633,
+          "spearman_teacher": 0.5019639115951792
+        }
+      },
+      "student_market": {
+        "seed0": {
+          "n_obs": 6365,
+          "n_days": 246,
+          "ic_mean": 0.0053695634630300665,
+          "ic_tstat": 0.40582603907404013,
+          "ic_hit_rate": 0.4959349593495935,
+          "ls_sharpe_gross": 0.030680744400488964,
+          "ls_sharpe_net": -2.1710161731368673,
+          "breakeven_cost_bps_per_side": 0.0696105897371184,
+          "macro_f1": 0.3348336427296686,
+          "spearman_teacher": -0.004383798384488307
+        },
+        "seed1": {
+          "n_obs": 6365,
+          "n_days": 246,
+          "ic_mean": -0.00041556014533642447,
+          "ic_tstat": -0.03216422219877038,
+          "ic_hit_rate": 0.5203252032520326,
+          "ls_sharpe_gross": -0.40143410695900344,
+          "ls_sharpe_net": -2.795201841671239,
+          "breakeven_cost_bps_per_side": -0.839184543720363,
+          "macro_f1": 0.31888863333029216,
+          "spearman_teacher": -0.04352144852263958
+        },
+        "seed2": {
+          "n_obs": 6365,
+          "n_days": 246,
+          "ic_mean": 0.006611406598975358,
+          "ic_tstat": 0.5228563189462008,
+          "ic_hit_rate": 0.5203252032520326,
+          "ls_sharpe_gross": 0.2103929395470266,
+          "ls_sharpe_net": -2.15004235917893,
+          "breakeven_cost_bps_per_side": 0.4452043627877277,
+          "macro_f1": 0.33817067151408997,
+          "spearman_teacher": -0.026087554148993164
+        }
+      }
+    }
+  },
+  "spearman_with_teacher": {
+    "finbert": 0.3721946108165821,
+    "lexicon_lm": 0.25696929237740684,
+    "student_teacher": 0.5004498415271783,
+    "student_market": -0.024664267018707015
+  },
+  "paired_daily_ic_student_teacher_minus": {
+    "llm_zero_shot": {
+      "ic_diff_mean": -0.009731124969794806,
+      "t": -0.7097811926540358,
+      "n_days": 246
+    },
+    "finbert": {
+      "ic_diff_mean": 0.0008386092344284754,
+      "t": 0.08006420573804228,
+      "n_days": 246
+    },
+    "lexicon_lm": {
+      "ic_diff_mean": -0.014195582697065761,
+      "t": -0.9888426178018601,
+      "n_days": 246
+    },
+    "student_market": {
+      "ic_diff_mean": 0.013602452517736757,
+      "t": 0.8236408931940234,
+      "n_days": 246
     }
   },
   "metrics": {
@@ -190,6 +350,50 @@
         "2022-11": 0.04440960088266561,
         "2022-12": 0.1030804575451735
       }
+    },
+    "student_teacher": {
+      "ic_mean": 0.017457589156626416,
+      "ic_std": 0.20102286040520412,
+      "icir": 0.08684541531249575,
+      "ic_tstat": 1.3621171152132143,
+      "ic_hit_rate": 0.5474254742547425,
+      "n_days": 246.0,
+      "ls_sharpe_gross": 0.3531199636439979,
+      "ls_sharpe_net": -1.8312422253020177,
+      "ls_ann_return_gross": 0.030323961711721022,
+      "ls_ann_return_net": -0.15749079626861714,
+      "cost_bps_per_side": 5.0,
+      "turnover_mean": 1.4905933141708374,
+      "holding_period_days": 1.3417657613754272,
+      "breakeven_cost_bps_per_side": 0.8075137440364829,
+      "ls_sharpe_net_full_rebuild_10bps_rt": -2.573777238543742,
+      "macro_f1": 0.3379353413949333,
+      "directional_acc": 0.5092115336173676,
+      "coverage": 0.6171772715370515,
+      "n_obs": 6365.0,
+      "spearman_teacher": 0.5004498415271783
+    },
+    "student_market": {
+      "ic_mean": 0.0038551366388896668,
+      "ic_std": 0.2028301376387316,
+      "icir": 0.019053302874624155,
+      "ic_tstat": 0.29883937860715687,
+      "ic_hit_rate": 0.5121951219512195,
+      "n_days": 246.0,
+      "ls_sharpe_gross": -0.05345347433716263,
+      "ls_sharpe_net": -2.372086791329012,
+      "ls_ann_return_gross": -0.0040072519902276255,
+      "ls_ann_return_net": -0.1808763250580194,
+      "cost_bps_per_side": 5.0,
+      "turnover_mean": 1.4037227630615234,
+      "holding_period_days": 1.4249159097671509,
+      "breakeven_cost_bps_per_side": -0.1081231970651723,
+      "ls_sharpe_net_full_rebuild_10bps_rt": -3.3579314108984986,
+      "macro_f1": 0.3306309825246836,
+      "directional_acc": 0.504105777359966,
+      "coverage": 0.616025137470542,
+      "n_obs": 6365.0,
+      "spearman_teacher": -0.024664267018707015
     }
   },
   "config": {
@@ -317,8 +521,23 @@
           "latency_sample": 100,
           "max_usd": 5.0,
           "respect_teacher_reserve": true
+        },
+        "teacher": {
+          "split": "train",
+          "max_news_per_stock_day": 1,
+          "n_examples": 0,
+          "max_usd": 5.0,
+          "respect_teacher_reserve": false
         }
       }
+    },
+    "distill": {
+      "n_articles": 5000,
+      "seed": 0,
+      "student_train_end": "2021-09-30",
+      "dev_end": "2021-12-31",
+      "embargo_days": 5,
+      "dir": "data/distill"
     },
     "tickers": [
       "AAPL",

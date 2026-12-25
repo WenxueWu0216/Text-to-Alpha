@@ -3,6 +3,7 @@
   python scripts/eval_gate.py --url http://127.0.0.1:7860      # a running service (the image that ships)
   python scripts/eval_gate.py                                  # in-process, models/finbert-onnx/model.fp16w.onnx
   python scripts/eval_gate.py --model-file model.fp32.onnx --no-gate --out results/fixture_fp32.json
+  python scripts/eval_gate.py --student                        # distilled student, models/student-onnx (not served)
 
 Two checks, both against numbers frozen in service/eval_fixture/gate.json:
   1. cross-sectional IC (shared evaluator) >= min_ic
@@ -27,6 +28,7 @@ import pandas as pd
 from scipy.stats import spearmanr
 
 from t2a.config import load_config
+from t2a.data.news import mask_entities
 from t2a.eval.metrics import evaluate
 from t2a.provenance import write_result
 from t2a.signals.aggregate import to_stock_day
@@ -45,6 +47,18 @@ def score_http(url: str, texts: list[str]) -> np.ndarray:
             r.raise_for_status()
             out += [x["score"] for x in r.json()["scores"]]
     return np.array(out)
+
+
+def fixture_texts(fx: pd.DataFrame, gate: dict, cfg: dict) -> list[str]:
+    if gate.get("input") != "masked_headline":
+        return fx["title"].tolist()
+    return [mask_entities(t, k, cfg["aliases"][k]) for t, k in zip(fx["title"], fx["ticker"])]
+
+
+def score_local_student(model_dir: Path, model_file: str, texts: list[str]) -> np.ndarray:
+    from student.model import OnnxStudent
+
+    return OnnxStudent(model_dir, model_file).scores(texts)
 
 
 def score_local(model_dir: Path, model_file: str, texts: list[str]) -> np.ndarray:
@@ -67,25 +81,29 @@ def fixture_metrics(fx: pd.DataFrame, scores: np.ndarray, cfg: dict) -> dict:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", help="score through a running service instead of in-process")
-    ap.add_argument("--model-dir", type=Path, default=ROOT / "models" / "finbert-onnx")
+    ap.add_argument("--student", action="store_true", help="gate the distilled student against its own reference")
+    ap.add_argument("--model-dir", type=Path, help="default: models/finbert-onnx (models/student-onnx with --student)")
     ap.add_argument("--model-file", default="model.fp16w.onnx")
-    ap.add_argument("--out", type=Path, default=ROOT / "results" / "gate_metrics.json")
+    ap.add_argument("--out", type=Path, help="default: results/gate_metrics.json (student_gate_metrics.json)")
     ap.add_argument("--no-gate", action="store_true", help="report only, never fail")
     ap.add_argument("--save-scores", type=Path, help="write the scores (to freeze a new reference)")
     a = ap.parse_args()
+    a.model_dir = a.model_dir or ROOT / "models" / ("student-onnx" if a.student else "finbert-onnx")
+    a.out = a.out or ROOT / "results" / ("student_gate_metrics.json" if a.student else "gate_metrics.json")
 
     cfg = load_config()
+    gate = json.loads((FIXTURE_DIR / ("student_gate.json" if a.student else "gate.json")).read_text())
     fx = pd.read_parquet(FIXTURE_DIR / "val_fixture.parquet")
-    texts = fx["title"].tolist()
+    texts = fixture_texts(fx, gate, cfg)
     path = (a.model_dir / a.model_file).resolve()
     source = a.url or str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)
-    scores = score_http(a.url, texts) if a.url else score_local(a.model_dir, a.model_file, texts)
+    scores = score_http(a.url, texts) if a.url else (
+        score_local_student if a.student else score_local)(a.model_dir, a.model_file, texts)
     assert len(scores) == len(fx) and np.isfinite(scores).all()
     if a.save_scores:
         fx[["news_id"]].assign(score=scores).to_parquet(a.save_scores, index=False)
 
     metrics = fixture_metrics(fx, scores, cfg)
-    gate = json.loads((FIXTURE_DIR / "gate.json").read_text())
     ref = pd.read_parquet(FIXTURE_DIR / gate["reference_scores"]).set_index("news_id")["score"]
     ref = ref.reindex(fx["news_id"]).to_numpy()
     agreement = {"score_spearman_vs_reference": float(spearmanr(scores, ref).statistic),

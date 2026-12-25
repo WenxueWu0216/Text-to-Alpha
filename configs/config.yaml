@@ -113,3 +113,17 @@ llm:
       latency_sample: 100
       max_usd: 5.0
       respect_teacher_reserve: true
+    teacher:                    # labels for the distilled student (scripts/09_teacher_labels.py)
+      split: train
+      max_news_per_stock_day: 1
+      n_examples: 0             # same zero-shot prompt as the val run
+      max_usd: 5.0
+      respect_teacher_reserve: false  # this IS the run the reserve was held for
+
+distill:
+  n_articles: 5000              # spread evenly over the months of the train split
+  seed: 0
+  student_train_end: "2021-09-30"
+  dev_end: "2021-12-31"         # dev = early stopping; val is evaluation-only
+  embargo_days: 5               # trading days dropped after student_train_end
+  dir: data/distill

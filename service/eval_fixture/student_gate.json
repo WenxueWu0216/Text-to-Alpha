@@ -1,0 +1,12 @@
+{
+  "served_model": null,
+  "candidate": "distilled student, seed 2, model.fp16w.onnx",
+  "input": "masked_headline",
+  "reference_ic": -0.03927,
+  "ic_margin": 0.002,
+  "min_ic": -0.04127,
+  "reference_scores": "student_reference_scores.parquet",
+  "min_score_spearman": 0.999,
+  "max_mean_abs_score_diff": 0.005,
+  "rationale": "Same fixture and tolerances as gate.json. The reference is the PyTorch fp32 model, so the gate tests the ONNX export and fp16 storage, not whether the student beats FinBERT."
+}
