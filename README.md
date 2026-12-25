@@ -215,11 +215,11 @@ python scripts/02_run_finbert.py
 python scripts/fetch_lm_lexicon.py             # Loughran-McDonald word lists into data/lexicon/
 python scripts/04_run_lexicon.py
 python scripts/03_run_llm.py --estimate-only   # cost of uncached articles, no API calls
-python scripts/07_same_subset_table.py         # all methods on the same val articles, cache only
 python scripts/09_teacher_labels.py            # train/dev parquet for the student, cache only
 # then run notebooks/distill_colab.ipynb on a free Colab T4 with data/distill/{train,dev}.parquet
 # and unzip its output into models/ (gives models/distill_models/)
-python scripts/10_score_students.py            # both students on the same val articles; then rerun 07
+python scripts/10_score_students.py            # both students on the same val articles
+python scripts/07_same_subset_table.py         # all methods on the same val articles, cache only
 python service/scripts/export_student.py       # student -> ONNX
 python scripts/eval_gate.py --student
 python service/scripts/bench_student.py        # 1-thread latency, student vs FinBERT
