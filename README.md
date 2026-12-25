@@ -14,6 +14,10 @@ lexicon (IC 0.032, t 2.44) matched zero-shot Claude (IC 0.027, t 1.93) and beat 
 clearly beats the others. None of them survives trading costs: Claude breaks even at about
 2.6 bps per side, and all three have a negative Sharpe at 5 bps.
 
+**Distillation:** a small model trained on Claude's labels keeps part of the signal (IC 0.018 ± 0.002 over
+3 seeds, about level with FinBERT) with no API cost. The same model trained directly on returns learns
+almost nothing (IC 0.004 ± 0.004). The gap between the two isn't statistically significant (paired t 0.82).
+
 Every approach is scored by the same evaluator on the same data:
 cross-sectional IC, long-short Sharpe (net of costs), classification metrics, and cost/latency.
 
@@ -27,12 +31,44 @@ Generated from [`results/val_same_subset.json`](results/val_same_subset.json) by
 |---|---:|---:|---:|---:|---:|---:|---:|
 | LM lexicon (Loughran-McDonald) | 0.0317 | 2.44 | 56.1% | 2.13 | -0.28 | 4.4 | 0.339 |
 | Claude zero-shot | 0.0272 | 1.93 | 51.6% | 0.98 | -0.91 | 2.6 | 0.306 |
+| Distilled student (Claude labels) | 0.0175 ± 0.0018 | 1.36 ± 0.14 | 54.7 ± 1.2% | 0.35 ± 0.09 | -1.83 ± 0.05 | 0.8 ± 0.2 | 0.338 ± 0.005 |
 | FinBERT | 0.0166 | 1.21 | 54.1% | 1.78 | -0.19 | 4.5 | 0.333 |
+| Control student (market labels) | 0.0039 ± 0.0038 | 0.30 ± 0.29 | 51.2 ± 1.4% | -0.05 ± 0.31 | -2.37 ± 0.37 | -0.1 ± 0.7 | 0.331 ± 0.010 |
+
+Student rows are mean ± std over 3 training seeds, each evaluated separately. The std covers training
+randomness only, not the sampling error below.
 
 One standard error of the mean daily IC is about 0.014 (daily IC std about 0.21, 246 days).
 
 Claude zero-shot costs **$0.82 per 1K articles** via the Batch API, and 6,365 of 6,365 outputs
 (100%) were schema-valid. Details are in [`results/llm_zero_shot.json`](results/llm_zero_shot.json).
+
+### Distilled student
+
+DeBERTa-v3-small with LoRA, trained on 4,632 Claude-labeled articles from 2018 to 2021. The control has the
+same articles, hyperparameters and seeds, but its target is the cross-sectional return rank.
+
+| | Claude zero-shot | Distilled student | FinBERT |
+|---|---:|---:|---:|
+| Spearman with Claude on val | - | 0.500 ± 0.005 | 0.372 |
+| API cost per 1K articles | $0.82 (Batch API) | $0 | $0 |
+| Compute time per 1K articles, 1 CPU thread | - | about 8.5 s | about 8.8 s |
+| One article at a time, p50 | 1,888 ms (sync API call) | 14 ms | 18 ms |
+| Model file (fp16 weights) | - | 284 MB | 219 MB |
+| Service image, compressed | - | 351 MB | 291 MB |
+
+- **No edge over the baselines:** paired by day, the student's IC differs from Claude's by -0.010 (t -0.71),
+  from the lexicon's by -0.014 (t -0.99) and from FinBERT's by +0.001 (t 0.08). Its Sharpe is lower than all three.
+- **Training cost:** $3.78 for the Claude labels, and 7 minutes on a free Colab T4.
+- **Bigger than FinBERT:** most of the student's weights are DeBERTa's 128K-token embedding table.
+- **Export:** the ONNX model passes the eval gate against its own PyTorch scores (Spearman 1.000). Its fixture
+  IC (-0.039) is below the floor set for FinBERT (-0.031), so it would not pass as a drop-in replacement.
+- **Not deployed:** the live service still runs FinBERT.
+
+CPU times are from an Apple M4 that wasn't fully idle; repeat runs varied by up to 30%. Details:
+[`results/val_same_subset.json`](results/val_same_subset.json),
+[`results/student_latency.json`](results/student_latency.json),
+[`results/student_gate_metrics.json`](results/student_gate_metrics.json).
 
 ## Live service
 
@@ -118,7 +154,7 @@ flowchart LR
 | Serving | FinBERT model service, CI, eval gate, CD to Cloud Run | done |
 | Frontend | Next.js dashboard + live scorer | next |
 | Assistant | Research assistant with the Vercel AI SDK | next |
-| Distillation | Distill the Claude labels into a small local model | in progress |
+| Distillation | Distill the Claude labels into a small local model | done (not deployed) |
 | Final eval | Evaluate on the held-out test set (untouched so far) | next |
 
 ## Data
@@ -182,6 +218,11 @@ python scripts/03_run_llm.py --estimate-only   # cost of uncached articles, no A
 python scripts/07_same_subset_table.py         # all methods on the same val articles, cache only
 python scripts/09_teacher_labels.py            # train/dev parquet for the student, cache only
 # then run notebooks/distill_colab.ipynb on a free Colab T4 with data/distill/{train,dev}.parquet
+# and unzip its output into models/ (gives models/distill_models/)
+python scripts/10_score_students.py            # both students on the same val articles; then rerun 07
+python service/scripts/export_student.py       # student -> ONNX
+python scripts/eval_gate.py --student
+python service/scripts/bench_student.py        # 1-thread latency, student vs FinBERT
 ```
 
 An Anthropic API key (`cp .env.example .env`) is only needed if one of those two scripts has uncached

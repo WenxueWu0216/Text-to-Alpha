@@ -51,6 +51,15 @@ Headlines run in length-sorted micro-batches of 8, which keeps padding small. Fo
 The fixture IC is negative (FinBERT on 58 days, t = -1.1), so the IC check alone can't catch a sign
 flip. The agreement check does. The rationale is in `service/eval_fixture/gate.json`.
 
+## Distilled student (not deployed)
+
+`service/student/` and `service/Dockerfile.student` package the distilled student with the same runtime
+recipe, to gate it and measure its size. `scripts/eval_gate.py --student` uses the same fixture and
+tolerances with the student's own PyTorch scores as the reference (`eval_fixture/student_gate.json`).
+
+Serving it would change the API: it needs company names masked in the input, and it returns one score,
+with no `label` or `probabilities`.
+
 ## Run
 
 ```bash
